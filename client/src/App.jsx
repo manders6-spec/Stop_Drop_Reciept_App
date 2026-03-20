@@ -1,18 +1,18 @@
-import './App.css'
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import Login from "./pages/Login";
+import EmployeeDashboard from "./pages/Employee";
+import AdminDashboard from "./pages/Admin";
 
 function App() {
   return (
-    <div style={{ textAlign: "center", marginTop: "100px" }}>
-      <h1>Stop Drop Receipt</h1>
-      <p>Simple receipt tracking app</p>
-
-      <input placeholder="Username" /><br /><br />
-      <input type="password" placeholder="Password" /><br /><br />
-
-      <button>Login</button>
-    </div>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Login />} />
+        <Route path="/employee" element={<EmployeeDashboard />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
-
 
 export default App;
