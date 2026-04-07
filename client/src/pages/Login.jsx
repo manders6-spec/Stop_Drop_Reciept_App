@@ -1,13 +1,57 @@
+import { useState } from "react";
+
 function Login() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleLogin = () => {
+    fetch("http://localhost:5000/Login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ username, password })
+    })
+
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          if (data.role === "admin") {
+            window.location.href = "./admin";
+          }else {
+            window.location.href = "./employee";
+          }
+        } else {
+          alert("Invalid login");
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert("Server error");
+      });
+  };
+
   return (
     <div style={{ textAlign: "center", marginTop: "100px" }}>
       <h1>Stop Drop Receipt</h1>
 
-      <input placeholder="Username" /><br /><br />
-      <input type="password" placeholder="Password" /><br /><br />
+      <input 
+        placeholder="Username" 
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}     
+        />
+        <br /><br />
+      <input 
+      type="password" 
+      placeholder="Password" 
+      value={password}
+      onChange={(e) => setPassword(e.target.value)}   
+      />
+      <br /><br />
 
       <div style={{marginTop: "20px"}}>
-      <button onClick={() => window.location.href="/employee"}>Login</button>
+      <button onClick={handleLogin}>Login</button>
+
       <br /><br />
       <button onClick={() => {
         fetch("http://localhost:5000")
