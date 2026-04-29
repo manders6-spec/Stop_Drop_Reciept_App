@@ -59,14 +59,13 @@ http://localhost:5173
 - Frontend connected to backend
 - Basic routing implemented
 - Add user authentication (login system)
-
+- Build receipt upload functionality
 ---
 
 ## Next Steps
 
 - Implement admin signup
 - Create employee management system
-- Build receipt upload functionality
 - Utilize OCR to scan recipt info
 
 ---
