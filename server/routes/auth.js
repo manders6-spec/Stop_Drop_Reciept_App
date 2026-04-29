@@ -9,7 +9,7 @@ router.post("/login", async (req, res) => {
   try {
     // Use PostgreSQL crypt() to check hashed password
     const result = await pool.query(
-      `SELECT username, role
+      `SELECT id,username, role
        FROM users
        WHERE username = $1
          AND password = crypt($2, password)`,
@@ -19,6 +19,8 @@ router.post("/login", async (req, res) => {
     if (result.rows.length > 0) {
       res.json({
         success: true,
+        user_id: result.rows[0].id,
+        username: result.rows[0].username,
         role: result.rows[0].role,
       });
     } else {
