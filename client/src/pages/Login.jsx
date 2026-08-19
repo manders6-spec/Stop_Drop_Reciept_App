@@ -7,25 +7,23 @@ import {
   TextField,
   Button,
   Typography,
-  Stack
+  Stack,
 } from "@mui/material";
-
 
 function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
-
   const handleLogin = () => {
     fetch("http://localhost:5000/login", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
       },
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ username, password }),
     })
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data) => {
         console.log("LOGIN RESPONSE:", data);
 
         if (data.success) {
@@ -41,18 +39,16 @@ function Login() {
           alert("Invalid login");
         }
       })
-      .catch(err => {
+      .catch((err) => {
         console.error(err);
         alert("Server error");
       });
   };
 
-
   const handleSubmit = (event) => {
     event.preventDefault();
     handleLogin();
   };
-
 
   return (
     <Box
@@ -62,7 +58,7 @@ function Login() {
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "#f5f5f5",
-        px: 2
+        px: 2,
       }}
     >
       <Card
@@ -71,7 +67,7 @@ function Login() {
           maxWidth: 400,
           padding: 3,
           borderRadius: "12px",
-          boxShadow: "0 8px 24px"
+          boxShadow: "0 8px 24px",
         }}
       >
         <CardContent>
@@ -81,7 +77,7 @@ function Login() {
                 sx={{
                   display: "flex",
                   justifyContent: "center",
-                  width: "100%"
+                  width: "100%",
                 }}
               >
                 <Box
@@ -91,7 +87,7 @@ function Login() {
                   sx={{
                     width: 200,
                     maxWidth: "100%",
-                    height: "auto"
+                    height: "auto",
                   }}
                 />
               </Box>
@@ -103,7 +99,7 @@ function Login() {
                   color: "#ad0000",
                   fontWeight: 700,
                   letterSpacing: 3,
-                  fontSize: "0.9rem"
+                  fontSize: "0.9rem",
                 }}
               >
                 Simple Receipt Management
@@ -115,7 +111,7 @@ function Login() {
                   height: "2px",
                   background:
                     "linear-gradient(to right, #ff9800, #c62828, #ff9800)",
-                  borderRadius: 2
+                  borderRadius: 2,
                 }}
               />
 
@@ -187,8 +183,8 @@ function Login() {
                   "&:hover": {
                     backgroundColor: "#c62828",
                     transform: "translateY(-2px)",
-                    boxShadow: 6
-                  }
+                    boxShadow: 6,
+                  },
                 }}
               >
                 Login
@@ -215,8 +211,8 @@ function Login() {
                       backgroundColor: "#ad0000",
                       borderColor: "#ad0000",
                       borderWidth: 2,
-                      color: "white"
-                    }
+                      color: "white",
+                    },
                   }}
                 >
                   Register Employee
@@ -238,8 +234,8 @@ function Login() {
                       backgroundColor: "#ad0000",
                       borderColor: "#ad0000",
                       borderWidth: 2,
-                      color: "white"
-                    }
+                      color: "white",
+                    },
                   }}
                 >
                   Register Organization
@@ -252,6 +248,5 @@ function Login() {
     </Box>
   );
 }
-
 
 export default Login;
