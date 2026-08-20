@@ -13,7 +13,15 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
+  Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
@@ -22,6 +30,12 @@ import API_URL from "../config/api";
 
 function EmployeeDashboard() {
   const [receipts, setReceipts] = useState([]);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("date_of_sale");
+  const [sortDirection, setSortDirection] = useState("desc");
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editingReceipt, setEditingReceipt] = useState(null);
@@ -172,6 +186,82 @@ function EmployeeDashboard() {
     navigate("/");
   };
 
+  const filteredReceipts = receipts.filter((receipt) => {
+    const searchValue = search.toLowerCase();
+
+    const date = new Date(receipt.date_of_sale);
+
+    const readableDate = date
+      .toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+      .toLowerCase();
+
+    const numericDate = date.toLocaleDateString("en-US");
+    const amount = Number(receipt.total_amount).toFixed(2);
+
+    return (
+      receipt.company?.toLowerCase().includes(searchValue) ||
+      receipt.category?.toLowerCase().includes(searchValue) ||
+      readableDate.includes(searchValue) ||
+      numericDate.includes(searchValue) ||
+      amount.includes(searchValue)
+    );
+  });
+  const sortedReceipts = [...filteredReceipts].sort((a, b) => {
+    let valueA = a[sort];
+    let valueB = b[sort];
+
+    if (sort === "total_amount") {
+      valueA = Number(valueA);
+      valueB = Number(valueB);
+    }
+
+    if (sort === "date_of_sale") {
+      valueA = new Date(valueA);
+      valueB = new Date(valueB);
+    }
+
+    if (typeof valueA === "string") {
+      valueA = valueA.toLowerCase();
+      valueB = valueB.toLowerCase();
+    }
+
+    if (valueA < valueB) {
+      return sortDirection === "asc" ? -1 : 1;
+    }
+
+    if (valueA > valueB) {
+      return sortDirection === "asc" ? 1 : -1;
+    }
+
+    return 0;
+  });
+
+  const start = page * rowsPerPage;
+  const end = start + rowsPerPage;
+  const paginatedReceipts = sortedReceipts.slice(start, end);
+
+  const handleSort = (field) => {
+    if (sort === field) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+    } else {
+      setSort(field);
+      setSortDirection("asc");
+    }
+  };
+
+  const handleChangePage = (event, newPage) => {
+    setPage(newPage);
+  };
+
+  const handleChangeRowsPerPage = (event) => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0);
+  };
+
   return (
     <Box
       sx={{
@@ -189,10 +279,7 @@ function EmployeeDashboard() {
           Logout
         </Button>
 
-        <Button
-          variant="contained"
-          onClick={() => navigate("/employee/upload")}
-        >
+        <Button variant="contained" onClick={() => setUploadOpen(true)}>
           Upload New Receipt
         </Button>
 
@@ -218,49 +305,81 @@ function EmployeeDashboard() {
             My Receipts
           </Typography>
 
+          <TextField
+            label="Search Receipts"
+            placeholder="Search by date, company, amount, or category"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+            sx={{
+              mb: 3,
+              maxWidth: 400,
+            }}
+          />
+
           {receipts.length === 0 ? (
             <Typography color="text.secondary">No receipts found.</Typography>
           ) : (
-            <Grid container spacing={3}>
-              {receipts.map((receipt) => (
-                <Grid key={receipt.id} size={{ xs: 12, sm: 6, md: 4 }}>
-                  <Card
-                    sx={{
-                      height: "100%",
-                      display: "flex",
-                      flexDirection: "column",
-                    }}
-                  >
-                    <CardMedia
-                      component="img"
-                      image={`${API_URL}/uploads/${receipt.filename}`}
-                      alt={`Receipt from ${receipt.company}`}
-                      sx={{
-                        height: 220,
-                        objectFit: "contain",
-                        backgroundColor: "grey.100",
-                        cursor: "pointer",
-                      }}
-                      onClick={() =>
-                        window.open(
-                          `${API_URL}/uploads/${receipt.filename}`,
-                          "_blank",
-                        )
-                      }
-                    />
+            <TableContainer component={Paper}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell
+                      onClick={() => handleSort("date_of_sale")}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <strong>
+                        Date{" "}
+                        {sort === "date_of_sale" &&
+                          (sortDirection === "asc" ? "↑" : "↓")}
+                      </strong>
+                    </TableCell>
 
-                    <CardContent sx={{ flexGrow: 1 }}>
-                      <Typography variant="h6" component="h3" gutterBottom>
-                        {receipt.company}
-                      </Typography>
+                    <TableCell
+                      onClick={() => handleSort("company")}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <strong>
+                        Company{" "}
+                        {sort === "company" &&
+                          (sortDirection === "asc" ? "↑" : "↓")}
+                      </strong>
+                    </TableCell>
 
-                      <Typography variant="body2" sx={{ mb: 1 }}>
-                        <strong>Amount:</strong> $
-                        {Number(receipt.total_amount).toFixed(2)}
-                      </Typography>
+                    <TableCell
+                      onClick={() => handleSort("total_amount")}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <strong>
+                        Amount{" "}
+                        {sort === "total_amount" &&
+                          (sortDirection === "asc" ? "↑" : "↓")}
+                      </strong>
+                    </TableCell>
 
-                      <Typography variant="body2" sx={{ mb: 1 }}>
-                        <strong>Date:</strong>{" "}
+                    <TableCell
+                      onClick={() => handleSort("category")}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <strong>
+                        Category{" "}
+                        {sort === "category" &&
+                          (sortDirection === "asc" ? "↑" : "↓")}
+                      </strong>
+                    </TableCell>
+
+                    <TableCell>
+                      <strong>Actions</strong>
+                    </TableCell>
+                  </TableRow>
+                </TableHead>
+
+                <TableBody>
+                  {paginatedReceipts.map((receipt) => (
+                    <TableRow key={receipt.id}>
+                      <TableCell>
                         {new Date(receipt.date_of_sale).toLocaleDateString(
                           "en-US",
                           {
@@ -269,40 +388,83 @@ function EmployeeDashboard() {
                             day: "numeric",
                           },
                         )}
-                      </Typography>
+                      </TableCell>
 
-                      <Typography variant="body2" sx={{ mb: 1 }}>
-                        <strong>Category:</strong> {receipt.category}
-                      </Typography>
+                      <TableCell>{receipt.company}</TableCell>
 
-                      <Typography variant="body2" color="text.secondary">
-                        {receipt.description || "No description provided."}
-                      </Typography>
-                    </CardContent>
+                      <TableCell>
+                        ${Number(receipt.total_amount).toFixed(2)}
+                      </TableCell>
 
-                    <CardActions sx={{ px: 2, pb: 2 }}>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleEditClick(receipt)}
-                      >
-                        Edit
-                      </Button>
+                      <TableCell>{receipt.category}</TableCell>
 
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => handleDelete(receipt.id)}
-                      >
-                        Delete
-                      </Button>
-                    </CardActions>
-                  </Card>
-                </Grid>
-              ))}
-            </Grid>
+                      <TableCell>
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => handleEditClick(receipt)}
+                          >
+                            Edit
+                          </Button>
+
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => handleDelete(receipt.id)}
+                          >
+                            Delete
+                          </Button>
+
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() =>
+                              window.open(
+                                `${API_URL}/uploads/${receipt.filename}`,
+                                "_blank",
+                              )
+                            }
+                          >
+                            View
+                          </Button>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination
+                component="div"
+                count={sortedReceipts.length}
+                page={page}
+                onPageChange={handleChangePage}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={handleChangeRowsPerPage}
+                rowsPerPageOptions={[5, 10, 25]}
+              />
+            </TableContainer>
           )}
         </Box>
+
+        <Dialog
+          open={uploadOpen}
+          onClose={() => setUploadOpen(false)}
+          fullWidth
+          maxWidth="md"
+        >
+          <DialogTitle>Upload Receipt</DialogTitle>
+
+          <DialogContent>
+            <Typography>Upload form will go here.</Typography>
+          </DialogContent>
+
+          <DialogActions>
+            <Button variant="outlined" onClick={() => setUploadOpen(false)}>
+              Cancel
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         <Dialog
           open={editOpen}
