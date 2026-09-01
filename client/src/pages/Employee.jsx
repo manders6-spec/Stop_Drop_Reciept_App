@@ -1,18 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
-  Card,
-  CardActions,
-  CardContent,
-  CardMedia,
   Container,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Grid,
   Paper,
   Stack,
   Table,
@@ -26,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import API_URL from "../config/api";
 
 function EmployeeDashboard() {
@@ -36,9 +32,18 @@ function EmployeeDashboard() {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [file, setFile] = useState(null);
+  const [company, setCompany] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState("");
+  const [category, setCategory] = useState("");
+  const [description, setDescription] = useState("");
+
+  const fileInputRef = useRef(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editingReceipt, setEditingReceipt] = useState(null);
+  const [viewReceipt, setViewReceipt] = useState(null);
 
   const [editCompany, setEditCompany] = useState("");
   const [editAmount, setEditAmount] = useState("");
@@ -71,6 +76,65 @@ function EmployeeDashboard() {
       navigate("/");
     }
   }, [navigate]);
+
+  const handleUpload = () => {
+    if (!file) {
+      alert("Please select a receipt image.");
+      return;
+    }
+
+    if (!company || !amount || !date || !category) {
+      alert("Please complete all required fields.");
+      return;
+    }
+
+    if (Number(amount) <= 0) {
+      alert("Amount must be greater than 0.");
+      return;
+    }
+
+    const formData = new FormData();
+
+    formData.append("image", file);
+    formData.append("user_id", user_id);
+    formData.append("company", company);
+    formData.append("total_amount", amount);
+    formData.append("date_of_sale", date);
+    formData.append("category", category);
+    formData.append("description", description);
+
+    fetch(`${API_URL}/receipts`, {
+      method: "POST",
+      body: formData,
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        console.log("UPLOAD RESPONSE:", data);
+
+        if (data.success) {
+          setFile(null);
+
+          if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+          }
+
+          setCompany("");
+          setAmount("");
+          setDate("");
+          setCategory("");
+          setDescription("");
+
+          setUploadOpen(false);
+          loadReceipts();
+        } else {
+          alert(data.error || "Upload failed.");
+        }
+      })
+      .catch((err) => {
+        console.error(err);
+        alert("Upload failed");
+      });
+  };
 
   const handleDelete = async (receiptId) => {
     const confirmed = window.confirm(
@@ -187,7 +251,7 @@ function EmployeeDashboard() {
   };
 
   const filteredReceipts = receipts.filter((receipt) => {
-    const searchValue = search.toLowerCase();
+    const searchTerms = search.toLowerCase().split(" ").filter(Boolean);
 
     const date = new Date(receipt.date_of_sale);
 
@@ -199,16 +263,28 @@ function EmployeeDashboard() {
       })
       .toLowerCase();
 
+    const fullReadableDate = date
+      .toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+      .toLowerCase();
+
     const numericDate = date.toLocaleDateString("en-US");
     const amount = Number(receipt.total_amount).toFixed(2);
 
-    return (
-      receipt.company?.toLowerCase().includes(searchValue) ||
-      receipt.category?.toLowerCase().includes(searchValue) ||
-      readableDate.includes(searchValue) ||
-      numericDate.includes(searchValue) ||
-      amount.includes(searchValue)
-    );
+    const searchableText = `
+    ${receipt.company || ""}
+    ${receipt.category || ""}
+    ${receipt.description || ""}
+    ${readableDate}
+    ${fullReadableDate}
+    ${numericDate}
+    ${amount}
+  `.toLowerCase();
+
+    return searchTerms.every((term) => searchableText.includes(term));
   });
   const sortedReceipts = [...filteredReceipts].sort((a, b) => {
     let valueA = a[sort];
@@ -419,12 +495,7 @@ function EmployeeDashboard() {
                           <Button
                             size="small"
                             variant="outlined"
-                            onClick={() =>
-                              window.open(
-                                `${API_URL}/uploads/${receipt.filename}`,
-                                "_blank",
-                              )
-                            }
+                            onClick={() => setViewReceipt(receipt)}
                           >
                             View
                           </Button>
@@ -446,81 +517,180 @@ function EmployeeDashboard() {
             </TableContainer>
           )}
         </Box>
-
-        <Dialog
-          open={uploadOpen}
-          onClose={() => setUploadOpen(false)}
-          fullWidth
-          maxWidth="md"
-        >
-          <DialogTitle>Upload Receipt</DialogTitle>
-
-          <DialogContent>
-            <Typography>Upload form will go here.</Typography>
-          </DialogContent>
-
-          <DialogActions>
-            <Button variant="outlined" onClick={() => setUploadOpen(false)}>
-              Cancel
-            </Button>
-          </DialogActions>
-        </Dialog>
-
-        <Dialog
-          open={editOpen}
-          onClose={() => setEditOpen(false)}
-          fullWidth
-          maxWidth="sm"
-        >
-          <DialogTitle>Edit Receiept</DialogTitle>
-
-          <DialogContent>
-            <Stack spacing={3} sx={{ mt: 1 }}>
-              <TextField
-                label="Company"
-                value={editCompany}
-                onChange={(e) => setEditCompany(e.target.value)}
-              />
-
-              <TextField
-                label="Amount"
-                type="number"
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-              />
-
-              <TextField
-                label="Date of Sale"
-                type="date"
-                value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
-              />
-
-              <TextField
-                label="Category"
-                value={editCategory}
-                onChange={(e) => setEditCategory(e.target.value)}
-              />
-
-              <TextField
-                label="Description"
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-              />
-            </Stack>
-          </DialogContent>
-
-          <DialogActions>
-            <Button variant="outlined" onClick={() => setEditOpen(false)}>
-              Cancel
-            </Button>
-
-            <Button variant="contained" onClick={handleEditSave}>
-              Save Changes
-            </Button>
-          </DialogActions>
-        </Dialog>
       </Container>
+      {/* upload receipt dialog */}
+      <Dialog
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle>Upload Receipt</DialogTitle>
+
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Box>
+              <Button
+                component="label"
+                variant="outlined"
+                startIcon={<CloudUploadIcon />}
+              >
+                Choose Receipt
+                <input
+                  type="file"
+                  hidden
+                  ref={fileInputRef}
+                  accept="image/*"
+                  onChange={(e) => setFile(e.target.files[0])}
+                />
+              </Button>
+
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                {file ? file.name : "No file selected"}
+              </Typography>
+            </Box>
+
+            <TextField
+              label="Company"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              fullWidth
+              required
+            />
+
+            <TextField
+              label="Amount"
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              fullWidth
+              required
+            />
+
+            <TextField
+              label="Date of Sale"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              fullWidth
+              required
+              sx={{
+                "& input[type='date']:not(:focus):invalid::-webkit-datetime-edit":
+                  {
+                    color: "transparent",
+                  },
+              }}
+            />
+
+            <TextField
+              label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              fullWidth
+              required
+            />
+
+            <TextField
+              label="Description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              fullWidth
+              multiline
+              rows={3}
+            />
+          </Stack>
+        </DialogContent>
+
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setUploadOpen(false)}>
+            Cancel
+          </Button>
+
+          <Button variant="contained" onClick={handleUpload}>
+            Upload Receipt
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Edit Receiept</DialogTitle>
+
+        <DialogContent>
+          <Stack spacing={3} sx={{ mt: 1 }}>
+            <TextField
+              label="Company"
+              value={editCompany}
+              onChange={(e) => setEditCompany(e.target.value)}
+            />
+
+            <TextField
+              label="Amount"
+              type="number"
+              value={editAmount}
+              onChange={(e) => setEditAmount(e.target.value)}
+            />
+
+            <TextField
+              label="Date of Sale"
+              type="date"
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+            />
+
+            <TextField
+              label="Category"
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value)}
+            />
+
+            <TextField
+              label="Description"
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+            />
+          </Stack>
+        </DialogContent>
+
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setEditOpen(false)}>
+            Cancel
+          </Button>
+
+          <Button variant="contained" onClick={handleEditSave}>
+            Save Changes
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={viewReceipt !== null}
+        onClose={() => setViewReceipt(null)}
+        maxWidth="md"
+      >
+        <DialogTitle>Receipt</DialogTitle>
+
+        <DialogContent>
+          {viewReceipt && (
+            <img
+              src={`${API_URL}/uploads/${viewReceipt.filename}`}
+              alt={`Receipt from ${viewReceipt.company}`}
+              style={{
+                width: "100%",
+                height: "auto",
+              }}
+            />
+          )}
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setViewReceipt(null)}>Close</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
