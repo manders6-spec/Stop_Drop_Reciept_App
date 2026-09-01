@@ -57,16 +57,21 @@ http://localhost:5173
 - React frontend running
 - Express backend running
 - Frontend connected to backend
-- Basic routing implemented
-- Add user authentication (login system)
-- Build receipt upload functionality
+- Routing implemented
+- User authentication (login system)
+- Receipt upload functionality working as well as pop up dialog boxes on each dashboard
+- Employee Dashboard functionality working (receipts organized by table, search, filter, and sort)
+- Admin Dashboard functionality working(collapsable tables for each employee, search, filter, and sort,)
+- Edit, delete, and view receipt funcionality works on both dashboards
+- Admin export to csv 
 ---
 
 ## Next Steps
 
 - Implement admin signup
-- Create employee management system
+- Add employees to the correct company
 - Utilize OCR to scan recipt info
+- Polish UI
 
 ---
 
