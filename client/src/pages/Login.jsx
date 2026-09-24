@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import API_URL from "../config/api";
 
 import {
   Box,
@@ -13,9 +15,10 @@ import {
 function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const navigate = useNavigate();
 
   const handleLogin = () => {
-    fetch("http://localhost:5000/login", {
+    fetch(`${API_URL}/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -29,6 +32,7 @@ function Login() {
         if (data.success) {
           localStorage.setItem("user_id", data.user_id);
           localStorage.setItem("role", data.role);
+          localStorage.setItem("business_id", data.business_id);
 
           if (data.role === "admin") {
             window.location.href = "/admin";
@@ -197,6 +201,7 @@ function Login() {
               >
                 <Button
                   variant="outlined"
+                  onClick={() => navigate("/register-employee")}
                   sx={{
                     flex: 1,
                     color: "#ad0000",
@@ -220,6 +225,7 @@ function Login() {
 
                 <Button
                   variant="outlined"
+                  onClick={() => navigate("/register-organization")}
                   sx={{
                     flex: 1,
                     color: "#ad0000",

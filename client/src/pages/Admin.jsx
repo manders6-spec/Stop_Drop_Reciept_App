@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
+  CircularProgress,
   Container,
   Dialog,
   DialogActions,
@@ -43,6 +44,7 @@ function AdminDashboard() {
   const [uploadOpen, setUploadOpen] = useState(false);
 
   const [file, setFile] = useState(null);
+  const [ocrLoading, setOcrLoading] = useState(false);
   const [company, setCompany] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
@@ -63,7 +65,9 @@ function AdminDashboard() {
   const [exportFileName, setExportFileName] = useState("receipts");
 
   useEffect(() => {
-    fetch(`${API_URL}/receipts`)
+    fetch(
+      `${API_URL}/receipts?business_id=${localStorage.getItem("business_id")}`,
+    )
       .then((res) => res.json())
       .then((data) => setReceipts(data))
       .catch((err) => console.error(err));
@@ -255,6 +259,7 @@ function AdminDashboard() {
   const handleLogout = () => {
     localStorage.removeItem("user_id");
     localStorage.removeItem("role");
+    localStorage.removeItem("business_id");
 
     navigate("/");
   };
@@ -264,6 +269,90 @@ function AdminDashboard() {
       ...currentPages,
       [userId]: newPage,
     }));
+  };
+
+  const formatOCRDate = (ocrDate) => {
+    if (!ocrDate) {
+      return "";
+    }
+
+    const parts = ocrDate.split("/");
+
+    if (parts.length !== 3) {
+      return "";
+    }
+
+    let [month, day, year] = parts;
+
+    const monthNumber = Number(month);
+    const dayNumber = Number(day);
+
+    if (year.length === 2) {
+      year = `20${year}`;
+    }
+
+    const yearNumber = Number(year);
+
+    if (
+      monthNumber < 1 ||
+      monthNumber > 12 ||
+      dayNumber < 1 ||
+      dayNumber > 31
+    ) {
+      return "";
+    }
+
+    const testDate = new Date(yearNumber, monthNumber - 1, dayNumber);
+
+    if (
+      testDate.getFullYear() !== yearNumber ||
+      testDate.getMonth() !== monthNumber - 1 ||
+      testDate.getDate() !== dayNumber
+    ) {
+      return "";
+    }
+
+    month = String(monthNumber).padStart(2, "0");
+    day = String(dayNumber).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+  const handleOCR = async () => {
+    if (!file) {
+      alert("Please select a receipt image first.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("image", file);
+
+    setOcrLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/ocr`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        alert(data.error || "Could not scan receipt.");
+        return;
+      }
+
+      setCompany(data.company || "");
+      setAmount(data.amount || "");
+      setDate(formatOCRDate(data.date));
+
+      console.log("OCR RESULT:", data);
+    } catch (err) {
+      console.error("OCR ERROR:", err);
+      alert("Could not scan receipt.");
+    } finally {
+      setOcrLoading(false);
+    }
   };
 
   const handleUpload = () => {
@@ -312,7 +401,9 @@ function AdminDashboard() {
 
           setUploadOpen(false);
 
-          fetch(`${API_URL}/receipts`)
+          fetch(
+            `${API_URL}/receipts?business_id=${localStorage.getItem("business_id")}`,
+          )
             .then((res) => res.json())
             .then((data) => setReceipts(data))
             .catch((err) => console.error(err));
@@ -325,6 +416,23 @@ function AdminDashboard() {
         alert("Upload failed.");
       });
   };
+
+  const handleUploadCancel = () => {
+    setFile(null);
+    setCompany("");
+    setAmount("");
+    setDate("");
+    setCategory("");
+    setDescription("");
+    setOcrLoading(false);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    setUploadOpen(false);
+  };
+
   const handleExportCSV = () => {
     let exportReceipts = [...receipts];
 
@@ -732,10 +840,10 @@ function AdminDashboard() {
           </Button>
         </DialogActions>
       </Dialog>
-      {/* receipt upload dialog */}
+      {/*receipt upload dialog*/}
       <Dialog
         open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
+        onClose={handleUploadCancel}
         fullWidth
         maxWidth="md"
       >
@@ -758,10 +866,18 @@ function AdminDashboard() {
                   onChange={(e) => setFile(e.target.files[0])}
                 />
               </Button>
-
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 {file ? file.name : "No file selected"}
               </Typography>
+              <Button
+                variant="contained"
+                onClick={handleOCR}
+                disabled={!file || ocrLoading}
+                sx={{ mt: 2 }}
+                startIcon={ocrLoading ? <CircularProgress size={18} /> : null}
+              >
+                {ocrLoading ? "Scanning Receipt..." : "Scan Receipt"}
+              </Button>
             </Box>
 
             <TextField
@@ -816,7 +932,7 @@ function AdminDashboard() {
         </DialogContent>
 
         <DialogActions>
-          <Button variant="outlined" onClick={() => setUploadOpen(false)}>
+          <Button variant="outlined" onClick={handleUploadCancel}>
             Cancel
           </Button>
 
@@ -825,7 +941,7 @@ function AdminDashboard() {
           </Button>
         </DialogActions>
       </Dialog>
-      {/* csv export dialog */}
+      {/*csv dialog box*/}
       <Dialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}

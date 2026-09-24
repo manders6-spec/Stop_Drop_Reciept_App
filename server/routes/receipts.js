@@ -100,8 +100,10 @@ router.get("/receipts/:user_id", async (req, res) => {
 // -------------------------
 
 router.get("/receipts", async (req, res) => {
+  const { business_id } = req.query;
   try {
-    const result = await pool.query(`
+    const result = await pool.query(
+      `
       SELECT
         receipts.*,
         users.username,
@@ -109,8 +111,11 @@ router.get("/receipts", async (req, res) => {
         users.last_name
       FROM receipts
       JOIN users ON receipts.user_id = users.id
+      WHERE users.business_id = $1
       ORDER BY users.id, receipts.date_uploaded DESC
-    `);
+    `,
+      [business_id],
+    );
 
     res.json(result.rows);
   } catch (err) {
