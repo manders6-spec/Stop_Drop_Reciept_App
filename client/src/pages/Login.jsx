@@ -23,6 +23,7 @@ function Login() {
       headers: {
         "Content-Type": "application/json",
       },
+      credentials: "include",
       body: JSON.stringify({ username, password }),
     })
       .then((res) => res.json())
@@ -33,6 +34,7 @@ function Login() {
           localStorage.setItem("user_id", data.user_id);
           localStorage.setItem("role", data.role);
           localStorage.setItem("business_id", data.business_id);
+          localStorage.setItem("first_name", data.first_name);
 
           if (data.role === "admin") {
             window.location.href = "/admin";

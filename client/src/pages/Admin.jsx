@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AppBar,
   Box,
   Button,
   CircularProgress,
@@ -19,6 +20,7 @@ import {
   TablePagination,
   TableRow,
   TextField,
+  Toolbar,
   Typography,
   Stack,
 } from "@mui/material";
@@ -29,6 +31,13 @@ import IconButton from "@mui/material/IconButton";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import API_URL from "../config/api";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import SearchIcon from "@mui/icons-material/Search";
+import InputAdornment from "@mui/material/InputAdornment";
 
 function AdminDashboard() {
   const [receipts, setReceipts] = useState([]);
@@ -64,17 +73,30 @@ function AdminDashboard() {
   const [exportEndDate, setExportEndDate] = useState("");
   const [exportFileName, setExportFileName] = useState("receipts");
 
+  const navigate = useNavigate();
+
   useEffect(() => {
-    fetch(
-      `${API_URL}/receipts?business_id=${localStorage.getItem("business_id")}`,
-    )
-      .then((res) => res.json())
+    fetch(`${API_URL}/receipts`, {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (res.status === 401) {
+          navigate("/");
+          throw new Error("Session expired. Please log in again.");
+        }
+
+        if (!res.ok) {
+          throw new Error("Could not load receipts.");
+        }
+
+        return res.json();
+      })
       .then((data) => setReceipts(data))
       .catch((err) => console.error(err));
-  }, []);
+  }, [navigate]);
   const fileInputRef = useRef(null);
-  const navigate = useNavigate();
   const user_id = Number(localStorage.getItem("user_id"));
+  const firstName = localStorage.getItem("first_name");
 
   const filteredReceipts = receipts.filter((receipt) => {
     const searchTerms = search.toLowerCase().split(" ").filter(Boolean);
@@ -114,6 +136,13 @@ function AdminDashboard() {
 
     return searchTerms.every((term) => searchableText.includes(term));
   });
+
+  const totalReceipts = receipts.length;
+
+  const totalAmount = receipts.reduce(
+    (total, receipt) => total + Number(receipt.total_amount || 0),
+    0,
+  );
 
   const grouped = filteredReceipts.reduce((acc, r) => {
     const key = r.user_id;
@@ -157,6 +186,7 @@ function AdminDashboard() {
     try {
       const response = await fetch(`${API_URL}/receipts/${receiptId}`, {
         method: "DELETE",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -219,6 +249,7 @@ function AdminDashboard() {
 
     fetch(`${API_URL}/receipts/${editingReceipt.id}`, {
       method: "PUT",
+      credentials: "include",
       headers: {
         "Content-Type": "application/json",
       },
@@ -240,6 +271,7 @@ function AdminDashboard() {
                 ? {
                     ...receipt,
                     ...data.receipt,
+                    last_edited_by_name: firstName,
                   }
                 : receipt,
             ),
@@ -256,12 +288,29 @@ function AdminDashboard() {
         alert("Could not update receipt.");
       });
   };
-  const handleLogout = () => {
-    localStorage.removeItem("user_id");
-    localStorage.removeItem("role");
-    localStorage.removeItem("business_id");
+  const handleLogout = async () => {
+    try {
+      const response = await fetch(`${API_URL}/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
 
-    navigate("/");
+      if (!response.ok) {
+        throw new Error("Logout failed");
+      }
+
+      // Clear saved user information
+      localStorage.removeItem("user_id");
+      localStorage.removeItem("role");
+      localStorage.removeItem("business_id");
+      localStorage.removeItem("first_name");
+
+      // Return to login page
+      navigate("/");
+    } catch (err) {
+      console.error("LOGOUT ERROR:", err);
+      alert("Could not log out. Please try again.");
+    }
   };
 
   const handleChangePage = (userId, newPage) => {
@@ -332,6 +381,7 @@ function AdminDashboard() {
     try {
       const response = await fetch(`${API_URL}/ocr`, {
         method: "POST",
+        credentials: "include",
         body: formData,
       });
 
@@ -383,6 +433,7 @@ function AdminDashboard() {
 
     fetch(`${API_URL}/receipts`, {
       method: "POST",
+      credentials: "include",
       body: formData,
     })
       .then((res) => res.json())
@@ -403,6 +454,9 @@ function AdminDashboard() {
 
           fetch(
             `${API_URL}/receipts?business_id=${localStorage.getItem("business_id")}`,
+            {
+              credentials: "include",
+            },
           )
             .then((res) => res.json())
             .then((data) => setReceipts(data))
@@ -523,234 +577,480 @@ function AdminDashboard() {
       sx={{
         minHeight: "100vh",
         backgroundColor: "background.default",
-        py: 6,
       }}
     >
-      <Container maxWidth="lg">
-        <Typography variant="h3" component="h1" align="center" gutterBottom>
-          Admin Dashboard
-        </Typography>
-
-        <Button variant="contained" onClick={handleLogout} sx={{ mb: 4 }}>
-          Logout
-        </Button>
-
-        <Button variant="contained" onClick={() => setUploadOpen(true)}>
-          Upload Receipt
-        </Button>
-
-        <Button
-          variant="contained"
-          startIcon={<DownloadIcon />}
-          onClick={() => setExportOpen(true)}
-        >
-          Export CSV
-        </Button>
-
-        <TextField
-          label="Search Receipts"
-          placeholder="Search by employee, date, company, amount, or category"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setEmployeePages({});
-          }}
+      <AppBar
+        position="static"
+        color="inherit"
+        elevation={0}
+        sx={{ borderBottom: "1px solid #e5e7eb" }}
+      >
+        <Toolbar
           sx={{
-            mt: 3,
-            mb: 3,
-            maxWidth: 400,
+            maxWidth: 1200,
+            width: "100%",
+            mx: "auto",
+            py: 1,
+            boxSizing: "border-box",
           }}
-        />
+        >
+          <Box
+            component="img"
+            src="/logo.png"
+            alt="Stop Drop Receipt"
+            sx={{
+              height: 120,
+              width: "auto",
+              maxWidth: "65%",
+              objectFit: "contain",
+            }}
+          />
+          <Box sx={{ flexGrow: 1 }} />
 
-        {Object.keys(grouped).map((userId) => {
-          const sortedItems = [...grouped[userId].items].sort((a, b) => {
-            let valueA = a[sort];
-            let valueB = b[sort];
+          <Button variant="outlined" onClick={handleLogout}>
+            Logout
+          </Button>
+        </Toolbar>
+      </AppBar>
 
-            if (sort === "total_amount") {
-              valueA = Number(valueA);
-              valueB = Number(valueB);
-            }
+      <Container maxWidth="lg" sx={{ py: 5 }}>
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 2,
+            mb: 4,
+          }}
+        >
+          <Box>
+            <Typography variant="h4" fontWeight={700} sx={{ color: "#263238" }}>
+              {firstName ? `${firstName}'s Dashboard` : "My Dashboard"}
+            </Typography>
 
-            if (sort === "date_of_sale") {
-              valueA = new Date(valueA);
-              valueB = new Date(valueB);
-            }
+            <Box
+              sx={{
+                width: 220,
+                height: 3,
+                backgroundColor: "primary.main",
+                borderRadius: 2,
+                mt: 1,
+              }}
+            />
 
-            if (typeof valueA === "string") {
-              valueA = valueA.toLowerCase();
-              valueB = valueB.toLowerCase();
-            }
+            <Typography color="text.secondary" sx={{ mt: 1 }}>
+              Manage employee receipts and track organization expenses.
+            </Typography>
+          </Box>
 
-            if (valueA < valueB) {
-              return sortDirection === "asc" ? -1 : 1;
-            }
+          <Stack direction="row" spacing={2}>
+            <Button
+              variant="contained"
+              startIcon={<CloudUploadIcon />}
+              onClick={() => setUploadOpen(true)}
+            >
+              Upload Receipt
+            </Button>
 
-            if (valueA > valueB) {
-              return sortDirection === "asc" ? 1 : -1;
-            }
+            <Button
+              variant="contained"
+              startIcon={<DownloadIcon />}
+              onClick={() => setExportOpen(true)}
+            >
+              Export CSV
+            </Button>
+          </Stack>
+        </Box>
 
-            return 0;
-          });
+        {/* Admin summary cards */}
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              sm: "repeat(2, 1fr)",
+            },
+            gap: 3,
+            mb: 4,
+          }}
+        >
+          <Paper sx={{ p: 3, borderRadius: 3 }}>
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Typography color="text.secondary" variant="subtitle2">
+                Total Receipts
+              </Typography>
 
-          const currentPage = employeePages[userId] || 0;
+              <ReceiptLongIcon sx={{ color: "primary.main", fontSize: 30 }} />
+            </Box>
 
-          const start = currentPage * rowsPerPage;
-          const end = start + rowsPerPage;
+            <Typography variant="h4" fontWeight={700} sx={{ mt: 1 }}>
+              {totalReceipts}
+            </Typography>
+          </Paper>
 
-          const paginatedItems = sortedItems.slice(start, end);
+          <Paper sx={{ p: 3, borderRadius: 3 }}>
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Typography color="text.secondary" variant="subtitle2">
+                Total Amount
+              </Typography>
 
-          return (
-            <Box key={userId} sx={{ mb: 5 }}>
+              <PaidOutlinedIcon sx={{ color: "primary.main", fontSize: 30 }} />
+            </Box>
+
+            <Typography variant="h4" fontWeight={700} sx={{ mt: 1 }}>
+              {totalAmount.toLocaleString("en-US", {
+                style: "currency",
+                currency: "USD",
+              })}
+            </Typography>
+          </Paper>
+        </Box>
+
+        <Paper
+          elevation={0}
+          sx={{
+            mt: 4,
+            p: { xs: 2, md: 3 },
+            borderRadius: 3,
+            border: "1px solid #e5e7eb",
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 2,
+              mb: 3,
+            }}
+          >
+            <Typography variant="h6" fontWeight={700} sx={{ color: "#263238" }}>
+              Employee Receipts
+            </Typography>
+
+            <TextField
+              label="Search Receipts"
+              placeholder="Search receipts..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setEmployeePages({});
+              }}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon color="action" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                width: { xs: "100%", sm: 350 },
+              }}
+            />
+          </Box>
+
+          {Object.keys(grouped).map((userId) => {
+            const sortedItems = [...grouped[userId].items].sort((a, b) => {
+              let valueA = a[sort];
+              let valueB = b[sort];
+
+              if (sort === "total_amount") {
+                valueA = Number(valueA);
+                valueB = Number(valueB);
+              }
+
+              if (sort === "date_of_sale") {
+                valueA = new Date(valueA);
+                valueB = new Date(valueB);
+              }
+
+              if (typeof valueA === "string") {
+                valueA = valueA.toLowerCase();
+                valueB = valueB.toLowerCase();
+              }
+
+              if (valueA < valueB) {
+                return sortDirection === "asc" ? -1 : 1;
+              }
+
+              if (valueA > valueB) {
+                return sortDirection === "asc" ? 1 : -1;
+              }
+
+              return 0;
+            });
+
+            const currentPage = employeePages[userId] || 0;
+
+            const start = currentPage * rowsPerPage;
+            const end = start + rowsPerPage;
+
+            const paginatedItems = sortedItems.slice(start, end);
+
+            return (
               <Box
+                key={userId}
                 sx={{
-                  display: "flex",
-                  alignItems: "center",
                   mb: 2,
+                  border: "1px solid #e5e7eb",
+                  borderRadius: 2,
+                  overflow: "hidden",
                 }}
               >
-                <IconButton onClick={() => toggleEmployee(userId)}>
-                  {openEmployees[userId] ? (
-                    <KeyboardArrowUpIcon />
-                  ) : (
-                    <KeyboardArrowDownIcon />
-                  )}
-                </IconButton>
+                <Box
+                  onClick={() => toggleEmployee(userId)}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    backgroundColor: "#f9fafb",
+                    px: 2,
+                    py: 1.5,
+                    cursor: "pointer",
+                    "&:hover": {
+                      backgroundColor: "#f3f4f6",
+                    },
+                  }}
+                >
+                  <IconButton>
+                    {openEmployees[userId] ? (
+                      <KeyboardArrowUpIcon />
+                    ) : (
+                      <KeyboardArrowDownIcon />
+                    )}
+                  </IconButton>
 
-                <Typography variant="h5">
-                  {grouped[userId].name} ({grouped[userId].items.length}{" "}
-                  receipts)
-                </Typography>
-              </Box>
-              <Collapse in={openEmployees[userId]}>
-                <TableContainer component={Paper}>
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell
-                          onClick={() => handleSort("date_of_sale")}
-                          sx={{ cursor: "pointer" }}
-                        >
-                          <strong>
-                            Date{" "}
-                            {sort === "date_of_sale" &&
-                              (sortDirection === "asc" ? "↑" : "↓")}
-                          </strong>
-                        </TableCell>
-
-                        <TableCell
-                          onClick={() => handleSort("company")}
-                          sx={{ cursor: "pointer" }}
-                        >
-                          <strong>
-                            Company{" "}
-                            {sort === "company" &&
-                              (sortDirection === "asc" ? "↑" : "↓")}
-                          </strong>
-                        </TableCell>
-
-                        <TableCell
-                          onClick={() => handleSort("total_amount")}
-                          sx={{ cursor: "pointer" }}
-                        >
-                          <strong>
-                            Amount{" "}
-                            {sort === "total_amount" &&
-                              (sortDirection === "asc" ? "↑" : "↓")}
-                          </strong>
-                        </TableCell>
-
-                        <TableCell
-                          onClick={() => handleSort("category")}
-                          sx={{ cursor: "pointer" }}
-                        >
-                          <strong>
-                            Category{" "}
-                            {sort === "category" &&
-                              (sortDirection === "asc" ? "↑" : "↓")}
-                          </strong>
-                        </TableCell>
-
-                        <TableCell>
-                          <strong>Description</strong>
-                        </TableCell>
-
-                        <TableCell>
-                          <strong>Actions</strong>
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-
-                    <TableBody>
-                      {paginatedItems.map((r) => (
-                        <TableRow key={r.id}>
-                          <TableCell>
-                            {new Date(r.date_of_sale).toLocaleDateString(
-                              "en-US",
-                              {
-                                year: "numeric",
-                                month: "short",
-                                day: "numeric",
-                              },
-                            )}
+                  <Typography
+                    variant="subtitle1"
+                    fontWeight={600}
+                    sx={{ color: "#263238" }}
+                  >
+                    {grouped[userId].name} ({grouped[userId].items.length}{" "}
+                    receipts)
+                  </Typography>
+                </Box>
+                <Collapse
+                  in={search.trim() !== "" || Boolean(openEmployees[userId])}
+                  onEntered={(element) => {
+                    if (search.trim() === "") {
+                      element.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest",
+                      });
+                    }
+                  }}
+                >
+                  <TableContainer
+                    component={Paper}
+                    elevation={0}
+                    sx={{
+                      borderRadius: 0,
+                      boxShadow: "none",
+                    }}
+                  >
+                    <Table>
+                      <TableHead
+                        sx={{
+                          backgroundColor: "#f9fafb",
+                          "& .MuiTableCell-head": {
+                            fontWeight: 700,
+                            color: "#263238",
+                            borderBottom: "1px solid #e5e7eb",
+                          },
+                        }}
+                      >
+                        <TableRow>
+                          <TableCell
+                            onClick={() => handleSort("date_of_sale")}
+                            sx={{ cursor: "pointer" }}
+                          >
+                            <strong>
+                              Date{" "}
+                              {sort === "date_of_sale" &&
+                                (sortDirection === "asc" ? "↑" : "↓")}
+                            </strong>
                           </TableCell>
 
-                          <TableCell>{r.company}</TableCell>
-
-                          <TableCell>
-                            ${Number(r.total_amount).toFixed(2)}
+                          <TableCell
+                            onClick={() => handleSort("company")}
+                            sx={{ cursor: "pointer" }}
+                          >
+                            <strong>
+                              Company{" "}
+                              {sort === "company" &&
+                                (sortDirection === "asc" ? "↑" : "↓")}
+                            </strong>
                           </TableCell>
 
-                          <TableCell>{r.category}</TableCell>
+                          <TableCell
+                            onClick={() => handleSort("total_amount")}
+                            sx={{ cursor: "pointer" }}
+                          >
+                            <strong>
+                              Amount{" "}
+                              {sort === "total_amount" &&
+                                (sortDirection === "asc" ? "↑" : "↓")}
+                            </strong>
+                          </TableCell>
 
-                          <TableCell>{r.description}</TableCell>
+                          <TableCell
+                            onClick={() => handleSort("category")}
+                            sx={{ cursor: "pointer" }}
+                          >
+                            <strong>
+                              Category{" "}
+                              {sort === "category" &&
+                                (sortDirection === "asc" ? "↑" : "↓")}
+                            </strong>
+                          </TableCell>
 
                           <TableCell>
-                            <Box sx={{ display: "flex", gap: 1 }}>
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={() => handleEditClick(r)}
-                              >
-                                Edit
-                              </Button>
+                            <strong>Description</strong>
+                          </TableCell>
 
-                              <Button
-                                size="small"
-                                variant="contained"
-                                onClick={() => handleDelete(r.id, r.user_id)}
-                              >
-                                Delete
-                              </Button>
+                          <TableCell>
+                            <strong>Last Edited By</strong>
+                          </TableCell>
 
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={() => setViewReceipt(r)}
-                              >
-                                View
-                              </Button>
-                            </Box>
+                          <TableCell>
+                            <strong>Actions</strong>
                           </TableCell>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <TablePagination
-                    component="div"
-                    count={sortedItems.length}
-                    page={currentPage}
-                    onPageChange={(event, newPage) =>
-                      handleChangePage(userId, newPage)
-                    }
-                    rowsPerPage={rowsPerPage}
-                    rowsPerPageOptions={[10]}
-                  />
-                </TableContainer>
-              </Collapse>
-            </Box>
-          );
-        })}
+                      </TableHead>
+
+                      <TableBody>
+                        {paginatedItems.map((r) => (
+                          <TableRow
+                            key={r.id}
+                            hover
+                            sx={{
+                              "&:last-child td": {
+                                borderBottom: 0,
+                              },
+                            }}
+                          >
+                            <TableCell>
+                              {new Date(r.date_of_sale).toLocaleDateString(
+                                "en-US",
+                                {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                },
+                              )}
+                            </TableCell>
+
+                            <TableCell>{r.company}</TableCell>
+
+                            <TableCell>
+                              ${Number(r.total_amount).toFixed(2)}
+                            </TableCell>
+
+                            <TableCell>{r.category}</TableCell>
+
+                            <TableCell>{r.description}</TableCell>
+
+                            <TableCell>
+                              {r.last_edited_by_name ? (
+                                <>
+                                  <Typography variant="body2">
+                                    {r.last_edited_by_name}
+                                  </Typography>
+
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                  >
+                                    {new Date(r.last_edited_at).toLocaleString(
+                                      "en-US",
+                                      {
+                                        month: "short",
+                                        day: "numeric",
+                                        year: "numeric",
+                                        hour: "numeric",
+                                        minute: "2-digit",
+                                      },
+                                    )}
+                                  </Typography>
+                                </>
+                              ) : (
+                                <Typography
+                                  variant="body2"
+                                  color="text.secondary"
+                                >
+                                  Not edited
+                                </Typography>
+                              )}
+                            </TableCell>
+
+                            <TableCell>
+                              <Box sx={{ display: "flex", gap: 0.5 }}>
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  title="View Receipt"
+                                  aria-label="View receipt"
+                                  onClick={() => setViewReceipt(r)}
+                                >
+                                  <VisibilityOutlinedIcon />
+                                </IconButton>
+
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  title="Edit Receipt"
+                                  aria-label="Edit receipt"
+                                  onClick={() => handleEditClick(r)}
+                                >
+                                  <EditOutlinedIcon />
+                                </IconButton>
+
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  title="Delete Receipt"
+                                  aria-label="Delete receipt"
+                                  onClick={() => handleDelete(r.id, r.user_id)}
+                                >
+                                  <DeleteOutlineIcon />
+                                </IconButton>
+                              </Box>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      component="div"
+                      count={sortedItems.length}
+                      page={currentPage}
+                      onPageChange={(event, newPage) =>
+                        handleChangePage(userId, newPage)
+                      }
+                      rowsPerPage={rowsPerPage}
+                      rowsPerPageOptions={[10]}
+                    />
+                  </TableContainer>
+                </Collapse>
+              </Box>
+            );
+          })}
+        </Paper>
       </Container>
       {/* view receipt dialog */}
       <Dialog

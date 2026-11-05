@@ -13,7 +13,9 @@
   "dependencies": {
     "@google-cloud/documentai": "^10.1.0",
     "cors": "^2.8.6",
+    "dotenv": "^18.0.8",
     "express": "^5.2.1",
+    "express-session": "^1.19.0",
     "multer": "^2.1.1",
     "pg": "^8.20.0"
   }

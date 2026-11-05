@@ -26,6 +26,18 @@ const upload = multer({
   storage: multer.memoryStorage(),
 });
 
+// Require a logged-in user before using OCR
+router.use((req, res, next) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({
+      success: false,
+      error: "You must be logged in to use OCR.",
+    });
+  }
+
+  next();
+});
+
 router.post("/ocr", upload.single("image"), async (req, res) => {
   try {
     if (!req.file) {

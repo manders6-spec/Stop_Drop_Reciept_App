@@ -5,6 +5,18 @@ const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 
+// Require a valid login session for receipt requests
+router.use((req, res, next) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({
+      success: false,
+      error: "You must be logged in.",
+    });
+  }
+
+  next();
+});
+
 // -------------------------
 // Multer setup
 // Saves uploaded receipt images
@@ -20,9 +32,21 @@ const storage = multer.diskStorage({
     cb(null, uniqueName);
   },
 });
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = ["image/jpeg", "image/png"];
 
-const upload = multer({ storage });
-
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only JPG and PNG images are allowed."));
+    }
+  },
+});
 // -------------------------
 // Upload a new receipt
 // -------------------------
@@ -42,6 +66,36 @@ router.post("/receipts", upload.single("image"), async (req, res) => {
     } = req.body;
 
     const file = req.file;
+
+    const currentUser = req.session.user;
+
+    // Employees can only upload receipts for themselves.
+    // Administrators can upload for employees in their business.
+    if (currentUser.role === "employee") {
+      if (Number(user_id) !== Number(currentUser.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Cannot upload receipts for another user.",
+        });
+      }
+    } else if (currentUser.role === "admin") {
+      const userResult = await pool.query(
+        "SELECT id FROM users WHERE id = $1 AND business_id = $2",
+        [user_id, currentUser.business_id],
+      );
+
+      if (userResult.rowCount === 0) {
+        return res.status(403).json({
+          success: false,
+          error: "User does not belong to your business.",
+        });
+      }
+    } else {
+      return res.status(403).json({
+        success: false,
+        error: "Access denied.",
+      });
+    }
 
     if (!file) {
       return res
@@ -80,10 +134,42 @@ router.post("/receipts", upload.single("image"), async (req, res) => {
 
 router.get("/receipts/:user_id", async (req, res) => {
   const { user_id } = req.params;
-
+  const currentUser = req.session.user;
   try {
+    if (currentUser.role === "employee") {
+      if (Number(user_id) !== Number(currentUser.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Access denied.",
+        });
+      }
+    } else if (currentUser.role === "admin") {
+      const result = await pool.query(
+        "SELECT id FROM users WHERE id = $1 AND business_id = $2",
+        [user_id, currentUser.business_id],
+      );
+
+      if (result.rowCount === 0) {
+        return res.status(403).json({
+          success: false,
+          error: "Access denied.",
+        });
+      }
+    } else {
+      return res.status(403).json({
+        success: false,
+        error: "Access denied.",
+      });
+    }
     const result = await pool.query(
-      "SELECT * FROM receipts WHERE user_id = $1 ORDER BY date_uploaded DESC",
+      `SELECT
+        receipts.*,
+        editor.first_name AS last_edited_by_name
+        FROM receipts
+        LEFT JOIN users AS editor
+        ON receipts.last_edited_by = editor.id
+        WHERE receipts.user_id = $1
+        ORDER BY receipts.date_uploaded DESC`,
       [user_id],
     );
 
@@ -100,7 +186,16 @@ router.get("/receipts/:user_id", async (req, res) => {
 // -------------------------
 
 router.get("/receipts", async (req, res) => {
-  const { business_id } = req.query;
+  // Only administrators can view all business receipts
+  if (req.session.user.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      error: "Access denied.",
+    });
+  }
+
+  // Get the business ID from the authenticated session
+  const business_id = req.session.user.business_id;
   try {
     const result = await pool.query(
       `
@@ -108,9 +203,12 @@ router.get("/receipts", async (req, res) => {
         receipts.*,
         users.username,
         users.first_name,
-        users.last_name
+        users.last_name,
+        editor.first_name AS last_edited_by_name
       FROM receipts
       JOIN users ON receipts.user_id = users.id
+      LEFT JOIN users AS editor
+         ON receipts.last_edited_by = editor.id
       WHERE users.business_id = $1
       ORDER BY users.id, receipts.date_uploaded DESC
     `,
@@ -130,21 +228,30 @@ router.get("/receipts", async (req, res) => {
 
 router.delete("/receipts/:id", async (req, res) => {
   const { id } = req.params;
-  const { user_id } = req.body;
+  const currentUser = req.session.user;
 
-  if (!id || !user_id) {
+  if (!id) {
     return res.status(400).json({
       success: false,
-      error: "Receipt ID and user ID are required",
+      error: "Receipt ID is required",
     });
   }
 
   try {
     const result = await pool.query(
       `DELETE FROM receipts
-       WHERE id = $1 AND user_id = $2
-       RETURNING id, filepath`,
-      [id, user_id],
+   WHERE id = $1
+     AND (
+       user_id = $2
+       OR (
+         $3 = 'admin'
+         AND user_id IN (
+           SELECT id FROM users WHERE business_id = $4
+         )
+       )
+     )
+   RETURNING id, filepath`,
+      [id, currentUser.id, currentUser.role, currentUser.business_id],
     );
 
     if (result.rowCount === 0) {
@@ -189,34 +296,50 @@ router.delete("/receipts/:id", async (req, res) => {
 
 router.put("/receipts/:id", async (req, res) => {
   const { id } = req.params;
+  const currentUser = req.session.user;
 
-  const {
-    user_id,
-    company,
-    total_amount,
-    date_of_sale,
-    category,
-    description,
-  } = req.body;
+  const { company, total_amount, date_of_sale, category, description } =
+    req.body;
 
-  if (!id || !user_id) {
+  if (!id) {
     return res.status(400).json({
       success: false,
-      error: "Receipt ID and user ID are required",
+      error: "Receipt ID is required",
     });
   }
 
   try {
     const result = await pool.query(
       `UPDATE receipts
-       SET company = $1,
-           total_amount = $2,
-           date_of_sale = $3,
-           category = $4,
-           description = $5
-       WHERE id = $6 AND user_id = $7
-       RETURNING *`,
-      [company, total_amount, date_of_sale, category, description, id, user_id],
+   SET company = $1,
+       total_amount = $2,
+       date_of_sale = $3,
+       category = $4,
+       description = $5,
+       last_edited_by =$7,
+       last_edited_at = CURRENT_TIMESTAMP
+   WHERE id = $6
+     AND (
+       user_id = $7
+       OR (
+         $8 = 'admin'
+         AND user_id IN (
+           SELECT id FROM users WHERE business_id = $9
+         )
+       )
+     )
+   RETURNING *`,
+      [
+        company,
+        total_amount,
+        date_of_sale,
+        category,
+        description,
+        id,
+        currentUser.id,
+        currentUser.role,
+        currentUser.business_id,
+      ],
     );
 
     if (result.rowCount === 0) {

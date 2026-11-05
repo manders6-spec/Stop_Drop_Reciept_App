@@ -8,7 +8,7 @@ router.post("/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id,username, role, business_id
+      `SELECT id,username, first_name, role, business_id
        FROM users
        WHERE username = $1
          AND password = crypt($2, password)`,
@@ -16,10 +16,12 @@ router.post("/login", async (req, res) => {
     );
 
     if (result.rows.length > 0) {
+      req.session.user = result.rows[0];
       res.json({
         success: true,
         user_id: result.rows[0].id,
         username: result.rows[0].username,
+        first_name: result.rows[0].first_name,
         role: result.rows[0].role,
         business_id: result.rows[0].business_id,
       });
@@ -30,6 +32,26 @@ router.post("/login", async (req, res) => {
     console.error(err);
     res.status(500).json({ success: false });
   }
+});
+
+// logout
+router.post("/logout", (req, res) => {
+  req.session.destroy((err) => {
+    if (err) {
+      console.error("LOGOUT ERROR:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Could not log out",
+      });
+    }
+
+    res.clearCookie("connect.sid");
+
+    res.json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  });
 });
 
 const generateSignupCode = (businessName) => {

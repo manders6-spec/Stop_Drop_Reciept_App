@@ -1,1 +1,4 @@
 server/credentials/
+server/.env
+node_modules/
+server/uploads/
