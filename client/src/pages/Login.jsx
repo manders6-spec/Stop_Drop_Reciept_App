@@ -42,7 +42,7 @@ function Login() {
             window.location.href = "/employee";
           }
         } else {
-          alert("Invalid login");
+          alert(data.error || "Invalid username or password.");
         }
       })
       .catch((err) => {

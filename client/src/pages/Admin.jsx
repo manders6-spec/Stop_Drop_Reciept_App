@@ -38,9 +38,13 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import InputAdornment from "@mui/material/InputAdornment";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutlined";
 
 function AdminDashboard() {
   const [receipts, setReceipts] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [manageEmployeesOpen, setManageEmployeesOpen] = useState(false);
+  const [employeeSearch, setEmployeeSearch] = useState("");
   const [openEmployees, setOpenEmployees] = useState({});
   const [sort, setSort] = useState("date_of_sale");
   const [sortDirection, setSortDirection] = useState("desc");
@@ -94,6 +98,21 @@ function AdminDashboard() {
       .then((data) => setReceipts(data))
       .catch((err) => console.error(err));
   }, [navigate]);
+
+  // Fetch employees and their archive status
+  useEffect(() => {
+    fetch(`${API_URL}/employees`, {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Could not load employees.");
+        }
+        return res.json();
+      })
+      .then((data) => setEmployees(data))
+      .catch((err) => console.error("EMPLOYEE ERROR:", err));
+  }, []);
   const fileInputRef = useRef(null);
   const user_id = Number(localStorage.getItem("user_id"));
   const firstName = localStorage.getItem("first_name");
@@ -137,15 +156,28 @@ function AdminDashboard() {
     return searchTerms.every((term) => searchableText.includes(term));
   });
 
-  const totalReceipts = receipts.length;
+  const activeReceipts = receipts.filter((receipt) => {
+    const employee = employees.find(
+      (employee) => employee.id === receipt.user_id,
+    );
 
-  const totalAmount = receipts.reduce(
+    return !employee?.is_archived;
+  });
+
+  const totalReceipts = activeReceipts.length;
+
+  const totalAmount = activeReceipts.reduce(
     (total, receipt) => total + Number(receipt.total_amount || 0),
     0,
   );
-
   const grouped = filteredReceipts.reduce((acc, r) => {
     const key = r.user_id;
+
+    const employee = employees.find((employee) => employee.id === r.user_id);
+
+    if (employee?.is_archived) {
+      return acc;
+    }
 
     if (!acc[key]) {
       acc[key] = {
@@ -157,6 +189,47 @@ function AdminDashboard() {
     acc[key].items.push(r);
     return acc;
   }, {});
+
+  // Archive or restore an employee
+  const handleEmployeeArchive = async (employee) => {
+    const action = employee.is_archived ? "restore" : "archive";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${action} ${employee.first_name} ${employee.last_name}?`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/employees/${employee.id}/${action}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        alert(data.error || `Could not ${action} employee.`);
+        return;
+      }
+
+      setEmployees((currentEmployees) =>
+        currentEmployees.map((currentEmployee) =>
+          currentEmployee.id === employee.id
+            ? { ...currentEmployee, is_archived: data.employee.is_archived }
+            : currentEmployee,
+        ),
+      );
+    } catch (err) {
+      console.error("EMPLOYEE ARCHIVE ERROR:", err);
+      alert(`Could not ${action} employee.`);
+    }
+  };
 
   const toggleEmployee = (userId) => {
     setOpenEmployees((current) => ({
@@ -644,7 +717,7 @@ function AdminDashboard() {
             </Typography>
           </Box>
 
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
             <Button
               variant="contained"
               startIcon={<CloudUploadIcon />}
@@ -660,9 +733,15 @@ function AdminDashboard() {
             >
               Export CSV
             </Button>
+            <Button
+              variant="contained"
+              startIcon={<PersonOutlineIcon />}
+              onClick={() => setManageEmployeesOpen(true)}
+            >
+              Manage Employees
+            </Button>
           </Stack>
         </Box>
-
         {/* Admin summary cards */}
         <Box
           sx={{
@@ -1052,6 +1131,87 @@ function AdminDashboard() {
           })}
         </Paper>
       </Container>
+
+      {/* Manage Employees Dialog */}
+      <Dialog
+        open={manageEmployeesOpen}
+        onClose={() => setManageEmployeesOpen(false)}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle>Manage Employees</DialogTitle>
+
+        <DialogContent dividers>
+          <TextField
+            label="Search Employees"
+            placeholder="Search by name or username..."
+            value={employeeSearch}
+            onChange={(e) => setEmployeeSearch(e.target.value)}
+            fullWidth
+            sx={{ mb: 2 }}
+          />
+          <TableContainer sx={{ maxHeight: 400 }}>
+            <Table stickyHeader size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Employee</TableCell>
+                  <TableCell>Username</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="center">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {employees
+                  .filter((employee) => {
+                    const searchText = employeeSearch.toLowerCase();
+
+                    return (
+                      `${employee.first_name} ${employee.last_name}`
+                        .toLowerCase()
+                        .includes(searchText) ||
+                      employee.username.toLowerCase().includes(searchText)
+                    );
+                  })
+                  .map((employee) => (
+                    <TableRow key={employee.id} hover>
+                      <TableCell>
+                        {employee.first_name} {employee.last_name}
+                      </TableCell>
+
+                      <TableCell>{employee.username}</TableCell>
+
+                      <TableCell>
+                        {employee.is_archived ? "Archived" : "Active"}
+                      </TableCell>
+
+                      <TableCell align="center">
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color={employee.is_archived ? "success" : "error"}
+                          onClick={() => handleEmployeeArchive(employee)}
+                        >
+                          {employee.is_archived ? "Restore" : "Archive"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </DialogContent>
+
+        <DialogActions>
+          <Button
+            variant="outlined"
+            onClick={() => setManageEmployeesOpen(false)}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {/* view receipt dialog */}
       <Dialog
         open={viewReceipt !== null}

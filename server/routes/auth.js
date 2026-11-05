@@ -8,12 +8,20 @@ router.post("/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id,username, first_name, role, business_id
+      `SELECT id,username, first_name, role, business_id, is_archived
        FROM users
        WHERE username = $1
          AND password = crypt($2, password)`,
       [username, password],
     );
+
+    if (result.rows.length > 0 && result.rows[0].is_archived) {
+      return res.status(403).json({
+        success: false,
+        error:
+          "Your employee account is no longer authorized to access this application. Please contact your administrator.",
+      });
+    }
 
     if (result.rows.length > 0) {
       req.session.user = result.rows[0];
@@ -182,6 +190,120 @@ router.post("/employee-signup", async (req, res) => {
     res.status(500).json({
       success: false,
       error: "Could not create employee account.",
+    });
+  }
+});
+// Archive an employee without deleting their account or receipts
+router.patch("/employees/:id/archive", async (req, res) => {
+  const currentUser = req.session?.user;
+
+  if (!currentUser || currentUser.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      error: "Admin access required.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET is_archived = TRUE
+       WHERE id = $1
+         AND business_id = $2
+         AND role = 'employee'
+       RETURNING id, first_name, last_name, is_archived`,
+      [req.params.id, currentUser.business_id],
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        error: "Employee not found.",
+      });
+    }
+
+    res.json({
+      success: true,
+      employee: result.rows[0],
+    });
+  } catch (err) {
+    console.error("ARCHIVE EMPLOYEE ERROR:", err);
+    res.status(500).json({
+      success: false,
+      error: "Could not archive employee.",
+    });
+  }
+});
+
+// Restore an archived employee
+router.patch("/employees/:id/restore", async (req, res) => {
+  const currentUser = req.session?.user;
+
+  if (!currentUser || currentUser.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      error: "Admin access required.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET is_archived = FALSE
+       WHERE id = $1
+         AND business_id = $2
+         AND role = 'employee'
+       RETURNING id, first_name, last_name, is_archived`,
+      [req.params.id, currentUser.business_id],
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        error: "Employee not found.",
+      });
+    }
+
+    res.json({
+      success: true,
+      employee: result.rows[0],
+    });
+  } catch (err) {
+    console.error("RESTORE EMPLOYEE ERROR:", err);
+    res.status(500).json({
+      success: false,
+      error: "Could not restore employee.",
+    });
+  }
+});
+
+// Get all employees for the logged-in administrator's business
+router.get("/employees", async (req, res) => {
+  const currentUser = req.session?.user;
+
+  if (!currentUser || currentUser.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      error: "Admin access required.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT id, first_name, last_name, username, is_archived
+       FROM users
+       WHERE business_id = $1
+         AND role = 'employee'
+       ORDER BY last_name, first_name`,
+      [currentUser.business_id],
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error("GET EMPLOYEES ERROR:", err);
+    res.status(500).json({
+      success: false,
+      error: "Could not retrieve employees.",
     });
   }
 });

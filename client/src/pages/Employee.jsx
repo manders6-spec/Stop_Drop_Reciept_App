@@ -72,6 +72,21 @@ function EmployeeDashboard() {
 
   const navigate = useNavigate();
 
+  const handleSessionExpired = () => {
+    localStorage.removeItem("user_id");
+    localStorage.removeItem("role");
+    localStorage.removeItem("business_id");
+    localStorage.removeItem("first_name");
+
+    setViewReceipt(null);
+
+    alert(
+      "Your account is no longer authorized. Please contact your administrator.",
+    );
+
+    navigate("/");
+  };
+
   const user_id = Number(localStorage.getItem("user_id"));
   const firstName = localStorage.getItem("first_name");
 
@@ -79,9 +94,22 @@ function EmployeeDashboard() {
     fetch(`${API_URL}/receipts/${user_id}`, {
       credentials: "include",
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (res.status === 403 || res.status === 401) {
+          handleSessionExpired();
+          return null;
+        }
+
+        if (!res.ok) {
+          throw new Error("Could not load receipts");
+        }
+
+        return res.json();
+      })
       .then((data) => {
-        setReceipts(data);
+        if (data) {
+          setReceipts(data);
+        }
       })
       .catch((err) => console.error(err));
   };
@@ -919,7 +947,35 @@ function EmployeeDashboard() {
                             <IconButton
                               color="primary"
                               size="small"
-                              onClick={() => setViewReceipt(receipt)}
+                              onClick={async () => {
+                                try {
+                                  const response = await fetch(
+                                    `${API_URL}/receipts/${user_id}`,
+                                    {
+                                      credentials: "include",
+                                    },
+                                  );
+
+                                  if (
+                                    response.status === 403 ||
+                                    response.status === 401
+                                  ) {
+                                    handleSessionExpired();
+                                    return;
+                                  }
+
+                                  if (!response.ok) {
+                                    throw new Error("Could not verify session");
+                                  }
+
+                                  setViewReceipt(receipt);
+                                } catch (err) {
+                                  console.error("VIEW RECEIPT ERROR:", err);
+                                  alert(
+                                    "Could not open receipt. Please try again.",
+                                  );
+                                }
+                              }}
                             >
                               <VisibilityOutlinedIcon />
                             </IconButton>

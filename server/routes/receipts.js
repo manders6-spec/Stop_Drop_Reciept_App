@@ -4,6 +4,7 @@ const pool = require("../db");
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 // Require a valid login session for receipt requests
 router.use((req, res, next) => {
@@ -103,10 +104,40 @@ router.post("/receipts", upload.single("image"), async (req, res) => {
         .json({ success: false, error: "No file uploaded" });
     }
 
+    // Generate a SHA-256 fingerprint of the uploaded receipt image
+    const fileBuffer = await fs.promises.readFile(file.path);
+
+    const fileHash = crypto
+      .createHash("sha256")
+      .update(fileBuffer)
+      .digest("hex");
+
+    console.log("RECEIPT HASH:", fileHash);
+
+    // Check whether this receipt image already exists in the business
+    const duplicateResult = await pool.query(
+      `SELECT receipts.id
+       FROM receipts
+       JOIN users ON receipts.user_id = users.id
+       WHERE receipts.file_hash = $1
+       AND users.business_id = $2
+       LIMIT 1`,
+      [fileHash, currentUser.business_id],
+    );
+
+    if (duplicateResult.rowCount > 0) {
+      await fs.promises.unlink(file.path);
+
+      return res.status(409).json({
+        success: false,
+        error: "This receipt image has already been uploaded.",
+      });
+    }
+
     await pool.query(
       `INSERT INTO receipts
-      (user_id, filename, original_filename, filepath, date_of_sale, total_amount, company, category, description)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      (user_id, filename, original_filename, filepath, date_of_sale, total_amount, company, category, description, file_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [
         user_id,
         file.filename,
@@ -117,6 +148,7 @@ router.post("/receipts", upload.single("image"), async (req, res) => {
         company,
         category,
         description,
+        fileHash,
       ],
     );
 
