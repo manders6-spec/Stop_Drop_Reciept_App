@@ -18,11 +18,9 @@ router.use((req, res, next) => {
   next();
 });
 
-// -------------------------
 // Multer setup
 // Saves uploaded receipt images
 // into the uploads folder.
-// -------------------------
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -48,9 +46,8 @@ const upload = multer({
     }
   },
 });
-// -------------------------
+
 // Upload a new receipt
-// -------------------------
 
 router.post("/receipts", upload.single("image"), async (req, res) => {
   try {
@@ -160,9 +157,7 @@ router.post("/receipts", upload.single("image"), async (req, res) => {
   }
 });
 
-// -------------------------
 // Get receipts for one employee
-// -------------------------
 
 router.get("/receipts/:user_id", async (req, res) => {
   const { user_id } = req.params;
@@ -212,10 +207,8 @@ router.get("/receipts/:user_id", async (req, res) => {
   }
 });
 
-// -------------------------
 // Get all receipts
 // Used by the admin dashboard
-// -------------------------
 
 router.get("/receipts", async (req, res) => {
   // Only administrators can view all business receipts
@@ -254,9 +247,7 @@ router.get("/receipts", async (req, res) => {
   }
 });
 
-// -------------------------
 // Delete a receipt
-// -------------------------
 
 router.delete("/receipts/:id", async (req, res) => {
   const { id } = req.params;
@@ -322,9 +313,7 @@ router.delete("/receipts/:id", async (req, res) => {
   }
 });
 
-// -------------------------
 // Edit a receipt
-// -------------------------
 
 router.put("/receipts/:id", async (req, res) => {
   const { id } = req.params;

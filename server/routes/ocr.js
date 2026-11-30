@@ -11,7 +11,7 @@ const projectId = "stop-drop-receipt";
 const location = "us";
 const processorId = "6734231c0d3d232c";
 
-// connect to google service account
+// connect to google account
 const client = new DocumentProcessorServiceClient({
   keyFilename: path.join(
     __dirname,

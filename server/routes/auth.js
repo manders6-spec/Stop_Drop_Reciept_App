@@ -8,10 +8,13 @@ router.post("/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id,username, first_name, role, business_id, is_archived
-       FROM users
-       WHERE username = $1
-         AND password = crypt($2, password)`,
+      `SELECT u.id, u.username, u.first_name, u.role,
+          u.business_id, u.is_archived,
+          b.name AS business_name
+          FROM users u
+          JOIN businesses b ON u.business_id = b.id
+          WHERE u.username = $1
+          AND u.password = crypt($2, u.password)`,
       [username, password],
     );
 
@@ -32,6 +35,7 @@ router.post("/login", async (req, res) => {
         first_name: result.rows[0].first_name,
         role: result.rows[0].role,
         business_id: result.rows[0].business_id,
+        business_name: result.rows[0].business_name,
       });
     } else {
       res.json({ success: false });

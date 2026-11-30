@@ -116,6 +116,7 @@ function AdminDashboard() {
   const fileInputRef = useRef(null);
   const user_id = Number(localStorage.getItem("user_id"));
   const firstName = localStorage.getItem("first_name");
+  const businessName = localStorage.getItem("business_name");
 
   const filteredReceipts = receipts.filter((receipt) => {
     const searchTerms = search.toLowerCase().split(" ").filter(Boolean);
@@ -742,7 +743,7 @@ function AdminDashboard() {
             </Button>
           </Stack>
         </Box>
-        {/* Admin summary cards */}
+
         <Box
           sx={{
             display: "grid",
@@ -818,9 +819,8 @@ function AdminDashboard() {
             }}
           >
             <Typography variant="h6" fontWeight={700} sx={{ color: "#263238" }}>
-              Employee Receipts
+              {businessName ? `${businessName} Receipts` : "Employee Receipts"}
             </Typography>
-
             <TextField
               label="Search Receipts"
               placeholder="Search receipts..."

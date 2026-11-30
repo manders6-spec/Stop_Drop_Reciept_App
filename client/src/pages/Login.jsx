@@ -35,6 +35,7 @@ function Login() {
           localStorage.setItem("role", data.role);
           localStorage.setItem("business_id", data.business_id);
           localStorage.setItem("first_name", data.first_name);
+          localStorage.setItem("business_name", data.business_name);
 
           if (data.role === "admin") {
             window.location.href = "/admin";
